@@ -370,6 +370,21 @@ describe("context module", function()
     end)
   end)
 
+  describe("Claude location formatting", function()
+    local Location = require("sidekick.cli.context.location")
+
+    for _, case in ipairs({
+      { "line", nil, "@file.lua#L3" },
+      { "line", { from = { 3, 0 }, to = { 5, 0 } }, "@file.lua#L3-5" },
+      { "position", nil, "@file.lua#L3 :C2" },
+    }) do
+      it("formats " .. case[3], function()
+        local text = Location.get({ name = "file.lua", row = 3, col = 1, range = case[2] }, { kind = case[1] })
+        assert.are.equal(case[3], Config.get_tool("claude"):format(text))
+      end)
+    end
+  end)
+
   describe("context functions", function()
     describe("position", function()
       it("returns position info for file buffer", function()
