@@ -5,10 +5,55 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  ci:
-    uses: folke/github/.github/workflows/ci.yml@main
-    secrets: inherit
-    with:
-      plugin: sidekick.nvim
-      repo: folke/sidekick.nvim
+  stylua:
+    name: Stylua
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: JohnnyMorganz/stylua-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          version: latest
+          args: --check lua
+
+  debug:
+    name: Check that no debug messages are left
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check Debug
+        run: |
+          if grep --line-number -r -P '^(?!\s*--).*\bdd\(' --color=always lua; then
+            echo "Debug messages found"
+            exit 1
+          fi
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: folke/github/neovim@main
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libreadline-dev
+      - name: Install Tree-sitter CLI
+        run: |
+          dir=$(mktemp -d)
+          cd "$dir"
+          curl -fsSL https://github.com/tree-sitter/tree-sitter/releases/download/v0.26.9/tree-sitter-linux-x64.gz -o tree-sitter.gz
+          echo '9ce82137caa65864e7ca8b869fd391cef88c9bd2a01c4371b9c4dd26c2585efb  tree-sitter.gz' | sha256sum --check
+          gunzip tree-sitter.gz
+          chmod +x tree-sitter
+          ./tree-sitter --version
+          echo "$dir" >> "$GITHUB_PATH"
+      - name: Test Cache
+        uses: actions/cache@v5
+        with:
+          path: .tests
+          key: ${{ runner.os }}-tests-${{ hashFiles('tests/minit.lua', 'scripts/test') }}
+      - name: Run Tests
+        run: ./scripts/test
